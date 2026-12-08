@@ -14,7 +14,7 @@ const { EventBus, PDFViewer, PDFLinkService, ScrollMode, SpreadMode, LinkTarget 
   await import("./vendor/pdfjs/web/pdf_viewer.mjs");
 const { AnnotationEditorType: ED, AnnotationEditorParamsType: EP, AnnotationMode, PDFDateString } = pdfjsLib;
 
-const VERSION = "1.17.10";
+const VERSION = "1.17.11";
 const BASE = new URL("./vendor/pdfjs/", import.meta.url).href;
 pdfjsLib.GlobalWorkerOptions.workerSrc = BASE + "pdf.worker.min.mjs";
 const LOAD_OPTIONS = {
@@ -1006,10 +1006,14 @@ async function printDocument() {
   const done = () => { removeEventListener("keydown", onEsc, true); overlay.remove(); };
   try {
     const printStorage = pdf.annotationStorage.print;
-    for (let n = 1; n <= total; n++) {
-      if (cancelled) break;
-      overlay.querySelector("[data-s]").textContent = t("printPage", { n, total });
-      overlay.querySelector("progress").value = n - 1;
+    // the sheets go in page order; several pages are drawn at the same time (the reading of one page
+    // overlaps the drawing of another), and pictures are packed while the next pages are drawn
+    const sheets = [];
+    for (let n = 1; n <= total; n++) { const d = document.createElement("div"); sheets.push(d); out.append(d); }
+    const decodes = [];
+    let next = 1, finished = 0;
+    const pack = (cv) => new Promise((res) => cv.toBlob(res, "image/jpeg", 0.9));
+    const one = async (n) => {
       const page = await pdf.getPage(n);
       const vp = page.getViewport({ scale: 150 / 72, rotation: (page.rotate + viewer.pagesRotation) % 360 });
       const c = document.createElement("canvas");
@@ -1017,22 +1021,34 @@ async function printDocument() {
       const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
       await page.render({ canvas: c, viewport: vp, intent: "print", annotationMode: AnnotationMode.ENABLE_STORAGE, printAnnotationStorage: printStorage }).promise;
       // each page gets its own sheet, centred on the paper and shrunk to fit inside the printable area;
-      // it is also kept turned a quarter, for paper of the other orientation (a wide page on upright paper
-      // prints turned, as large as it fits, instead of small at the top)
-      const r = document.createElement("canvas");
-      r.width = c.height; r.height = c.width;
-      const rg = r.getContext("2d"); rg.translate(r.width, 0); rg.rotate(Math.PI / 2); rg.drawImage(c, 0, 0);
-      const sheet = document.createElement("div");
-      sheet.className = "print-sheet " + (vp.width > vp.height ? "wide" : "tall");
-      for (const [cv, cls] of [[c, "as-is"], [r, "turned"]]) {
-        const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.92));
+      // a wide page is also kept turned a quarter, for upright paper (it then prints turned, as large as
+      // it fits, instead of small at the top)
+      const wide = vp.width > vp.height;
+      const sheet = sheets[n - 1];
+      sheet.className = "print-sheet " + (wide ? "wide" : "tall");
+      const versions = [[c, "as-is"]];
+      let r = null;
+      if (wide) {
+        r = document.createElement("canvas");
+        r.width = c.height; r.height = c.width;
+        const rg = r.getContext("2d"); rg.translate(r.width, 0); rg.rotate(Math.PI / 2); rg.drawImage(c, 0, 0);
+        versions.push([r, "turned"]);
+      }
+      for (const [cv, cls] of versions) {
+        const blob = await pack(cv);
         const url = URL.createObjectURL(blob); urls.push(url);
-        const img = new Image(); img.className = cls; img.src = url; await img.decode().catch(() => {});
+        const img = new Image(); img.className = cls; img.src = url;
+        decodes.push(img.decode().catch(() => {}));
         sheet.append(img);
       }
-      out.append(sheet);
-      c.width = c.height = 0; r.width = r.height = 0;
-    }
+      c.width = c.height = 0; if (r) r.width = r.height = 0;
+      finished++;
+      overlay.querySelector("[data-s]").textContent = t("printPage", { n: finished, total });
+      overlay.querySelector("progress").value = finished;
+    };
+    const lane = async () => { while (!cancelled && next <= total) await one(next++); };
+    await Promise.all([lane(), lane(), lane()]);
+    if (!cancelled) await Promise.all(decodes);
   } catch (e) {
     toast(t("failed", { err: e?.message || e }));
     done(); cleanup(); return;

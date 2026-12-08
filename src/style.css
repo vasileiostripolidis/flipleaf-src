@@ -378,8 +378,8 @@ body.presenting .pdfViewer .page { box-shadow: none; }
 #printContainer { display: none; }
 @media print {
   /* a small even margin keeps everything inside what printers can print; each page is centred on the
-     paper both ways and shrunk to fit, whatever the paper size; a page whose shape does not match the
-     paper (wide page, upright paper) is printed turned, so it fills the sheet */
+     paper both ways and shrunk to fit, whatever the paper size; a wide page on upright paper is printed
+     turned, so it fills the sheet */
   @page { margin: 6mm; }
   html, body { height: auto; overflow: visible; background: #fff; display: block; margin: 0; padding: 0; }
   body > *:not(#printContainer) { display: none !important; }
@@ -392,10 +392,6 @@ body.presenting .pdfViewer .page { box-shadow: none; }
 @media print and (orientation: portrait) {
   .print-sheet.wide .as-is { display: none; }
   .print-sheet.wide .turned { display: block; }
-}
-@media print and (orientation: landscape) {
-  .print-sheet.tall .as-is { display: none; }
-  .print-sheet.tall .turned { display: block; }
 }
 
 /* narrow windows */
