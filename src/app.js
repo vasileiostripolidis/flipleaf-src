@@ -14,7 +14,7 @@ const { EventBus, PDFViewer, PDFLinkService, ScrollMode, SpreadMode, LinkTarget 
   await import("./vendor/pdfjs/web/pdf_viewer.mjs");
 const { AnnotationEditorType: ED, AnnotationEditorParamsType: EP, AnnotationMode, PDFDateString } = pdfjsLib;
 
-const VERSION = "1.17.9";
+const VERSION = "1.17.10";
 const BASE = new URL("./vendor/pdfjs/", import.meta.url).href;
 pdfjsLib.GlobalWorkerOptions.workerSrc = BASE + "pdf.worker.min.mjs";
 const LOAD_OPTIONS = {
@@ -992,15 +992,22 @@ async function printDocument() {
   const pdf = doc.pdf, total = pdf.numPages;
   const overlay = document.createElement("div");
   overlay.className = "progress";
-  overlay.innerHTML = `<div><b>${t("printing")}</b><div class="small muted" data-s></div><progress max="${total}" value="0"></progress></div>`;
+  overlay.innerHTML = `<div><b>${t("printing")}</b><div class="small muted" data-s></div><progress max="${total}" value="0"></progress><button class="btn sm secondary progress-cancel" data-cancel>${t("cancel")}</button></div>`;
   document.body.append(overlay);
+  let cancelled = false;
+  const cancel = () => { cancelled = true; };
+  overlay.querySelector("[data-cancel]").onclick = cancel;
+  const onEsc = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } };
+  addEventListener("keydown", onEsc, true);
   const out = $("printContainer");
   out.replaceChildren();
   const urls = [];
   const cleanup = () => { out.replaceChildren(); urls.forEach(URL.revokeObjectURL); };
+  const done = () => { removeEventListener("keydown", onEsc, true); overlay.remove(); };
   try {
     const printStorage = pdf.annotationStorage.print;
     for (let n = 1; n <= total; n++) {
+      if (cancelled) break;
       overlay.querySelector("[data-s]").textContent = t("printPage", { n, total });
       overlay.querySelector("progress").value = n - 1;
       const page = await pdf.getPage(n);
@@ -1009,17 +1016,29 @@ async function printDocument() {
       c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
       const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
       await page.render({ canvas: c, viewport: vp, intent: "print", annotationMode: AnnotationMode.ENABLE_STORAGE, printAnnotationStorage: printStorage }).promise;
-      const blob = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.92));
-      const url = URL.createObjectURL(blob); urls.push(url);
-      const img = new Image(); img.src = url; await img.decode().catch(() => {});
-      out.append(img);
-      c.width = c.height = 0;
+      // each page gets its own sheet, centred on the paper and shrunk to fit inside the printable area;
+      // it is also kept turned a quarter, for paper of the other orientation (a wide page on upright paper
+      // prints turned, as large as it fits, instead of small at the top)
+      const r = document.createElement("canvas");
+      r.width = c.height; r.height = c.width;
+      const rg = r.getContext("2d"); rg.translate(r.width, 0); rg.rotate(Math.PI / 2); rg.drawImage(c, 0, 0);
+      const sheet = document.createElement("div");
+      sheet.className = "print-sheet " + (vp.width > vp.height ? "wide" : "tall");
+      for (const [cv, cls] of [[c, "as-is"], [r, "turned"]]) {
+        const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.92));
+        const url = URL.createObjectURL(blob); urls.push(url);
+        const img = new Image(); img.className = cls; img.src = url; await img.decode().catch(() => {});
+        sheet.append(img);
+      }
+      out.append(sheet);
+      c.width = c.height = 0; r.width = r.height = 0;
     }
   } catch (e) {
     toast(t("failed", { err: e?.message || e }));
-    overlay.remove(); cleanup(); return;
+    done(); cleanup(); return;
   }
-  overlay.remove();
+  done();
+  if (cancelled) { cleanup(); toast(t("printCancelled")); return; }
   addEventListener("afterprint", cleanup, { once: true });
   await platform.print();
   setTimeout(() => { if (out.childElementCount) cleanup(); }, 120_000);

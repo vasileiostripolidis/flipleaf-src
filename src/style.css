@@ -269,6 +269,7 @@ pre.legal { margin: 0; height: min(52vh, 460px); overflow: auto; white-space: pr
 .progress { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgb(10 15 12 / .35); }
 .progress div { background: var(--surface); padding: 16px 22px; border-radius: 12px; box-shadow: var(--shadow); min-width: 240px; }
 .progress progress { width: 100%; accent-color: var(--brand); margin-top: 8px; }
+.progress .progress-cancel { display: block; margin: 12px 0 0 auto; }
 
 /* edit text & images */
 .editbar { gap: 8px; flex-wrap: wrap; height: auto; min-height: 44px; padding: 6px 14px; }
@@ -376,11 +377,25 @@ body.presenting .pdfViewer .page { box-shadow: none; }
 /* printing */
 #printContainer { display: none; }
 @media print {
-  @page { margin: 0; }
-  html, body { height: auto; overflow: visible; background: #fff; display: block; }
+  /* a small even margin keeps everything inside what printers can print; each page is centred on the
+     paper both ways and shrunk to fit, whatever the paper size; a page whose shape does not match the
+     paper (wide page, upright paper) is printed turned, so it fills the sheet */
+  @page { margin: 6mm; }
+  html, body { height: auto; overflow: visible; background: #fff; display: block; margin: 0; padding: 0; }
   body > *:not(#printContainer) { display: none !important; }
   #printContainer { display: block; }
-  #printContainer img { display: block; width: 100%; height: auto; page-break-after: always; break-after: page; }
+  .print-sheet { width: 100%; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; break-after: page; page-break-after: always; break-inside: avoid; }
+  .print-sheet:last-child { break-after: auto; page-break-after: auto; }
+  .print-sheet img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
+  .print-sheet .turned { display: none; }
+}
+@media print and (orientation: portrait) {
+  .print-sheet.wide .as-is { display: none; }
+  .print-sheet.wide .turned { display: block; }
+}
+@media print and (orientation: landscape) {
+  .print-sheet.tall .as-is { display: none; }
+  .print-sheet.tall .turned { display: block; }
 }
 
 /* narrow windows */

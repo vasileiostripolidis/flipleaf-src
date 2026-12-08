@@ -1,6 +1,6 @@
 [package]
 name = "flipleaf"
-version = "1.17.9"
+version = "1.17.10"
 description = "Flipleaf: a feather-light PDF reader"
 authors = ["Vasileios Tripolidis"]
 license = "LicenseRef-Proprietary"
