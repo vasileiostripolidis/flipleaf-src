@@ -279,6 +279,7 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
         P.FPDFPage_Delete(doc, i);
       }
       const out = save();
+      if (!(await keptOrUndone(out, [...touched].filter((p) => p < P.FPDF_GetPageCount(doc))))) return;
       close();
       await open(out);
       modified.clear(); clearSelection(); pagesChanged = true;
@@ -599,7 +600,7 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
         pasted++;
       }
       const want = pieces.map((o) => ({ type: P.FPDFPageObj_GetType(o), b: readFloats(4, (p) => P.FPDFPageObj_GetBounds(o, p, p + 4, p + 8, p + 12)) })).filter((w) => w.b);
-      await saveAndReopen([target]);
+      if (!(await saveAndReopen([target]))) return;
       selectByPlace(target, want);
       toast(t("editPasted", { n: pasted, page: target + 1 }));
     } catch (e) {
@@ -619,6 +620,7 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
   async function saveAndReopen(pagesTouched) {
     for (const p of pagesTouched) P.FPDFPage_GenerateContent(getPage(p).page);
     const out = save();
+    if (!(await keptOrUndone(out, pagesTouched))) return false;
     close();
     await open(out);
     modified.clear(); selected = null; pagesChanged = true;
@@ -626,6 +628,7 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
     gapCache.clear();
     onChange?.();
     redrawAll();
+    return true;
   }
   /** Selects the objects on page i that are of the given kinds at the given places. */
   function selectByPlace(i, want) {
@@ -653,7 +656,7 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
     // what left the page leaves a gap that can be closed
     const boxes = items.filter((it) => it.type !== FPDF_PAGEOBJ_PATH).map((it) => ({ l: it.bounds[0], b: it.bounds[1], r: it.bounds[2], t: it.bounds[3] }));
     const want = items.map((it) => ({ type: it.type, b: [it.bounds[0] + dx, it.bounds[1] + dy, it.bounds[2] + dx, it.bounds[3] + dy] }));
-    await saveAndReopen([i, j]);
+    if (!(await saveAndReopen([i, j]))) return;
     if (boxes.length) { lastGap = { page: i, boxes }; decorate(i); }
     selectByPlace(j, want);
     toast(t("editMoved", { n, page: j + 1 }));
@@ -802,6 +805,7 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
     gapCache.clear();
     if (plan.newPages.length || [...touched].some((p) => p !== i)) {
       const out = save();
+      if (!(await keptOrUndone(out, [...touched]))) return;
       close();
       await open(out);
       modified.clear(); clearSelection(); pagesChanged = true;
@@ -946,6 +950,56 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
 
   /* ---------------------------------------------------------- drawing on top of the viewer */
   function pageView(i) { return viewer.getPageView(i); }
+
+  /* ---------------------------------------------------------- written exactly as shown */
+  // What is written to the file is compared with what the edit shows (both drawn small and in grey). If
+  // a page would come out different — something the PDF uses that cannot be written back exactly — the
+  // change is not kept, so a document is never damaged by an edit.
+  function greyOf(page, w, h) {
+    const bmp = P.FPDFBitmap_Create(w, h, 1);
+    P.FPDFBitmap_FillRect(bmp, 0, 0, w, h, 0xffffffff);
+    P.FPDF_RenderPageBitmap(bmp, page, 0, 0, w, h, 0, 0);
+    const buf = P.FPDFBitmap_GetBuffer(bmp), stride = P.FPDFBitmap_GetStride(bmp), src = heap(), out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = buf + y * stride + x * 4; out[y * w + x] = (src[o] * 29 + src[o + 1] * 150 + src[o + 2] * 77) >> 8; }
+    P.FPDFBitmap_Destroy(bmp);
+    return out;
+  }
+  /** Pages (of those given) that the written bytes would show differently from the edit. */
+  function damagedPages(bytes, pageList) {
+    const bad = [];
+    const ptr = putBytes(bytes), other = P.FPDF_LoadMemDocument(ptr, bytes.length, password);
+    try {
+      if (!other) return bad;
+      for (const i of pageList) {
+        if (i < 0 || i >= P.FPDF_GetPageCount(doc) || i >= P.FPDF_GetPageCount(other)) continue;
+        const a = getPage(i).page, pw = P.FPDF_GetPageWidthF(a), ph = P.FPDF_GetPageHeightF(a);
+        const s = 300 / Math.max(pw, ph), w = Math.max(1, Math.round(pw * s)), h = Math.max(1, Math.round(ph * s));
+        const b = P.FPDF_LoadPage(other, i);
+        if (!b) continue;
+        const ga = greyOf(a, w, h), gb = greyOf(b, w, h);
+        P.FPDF_ClosePage(b);
+        let n = 0;
+        for (let k = 0; k < ga.length; k++) if (Math.abs(ga[k] - gb[k]) > 48) n++;
+        if (n > Math.max(12, ga.length * 0.0015)) bad.push(i);
+      }
+    } finally { if (other) P.FPDF_CloseDocument(other); free(ptr); }
+    return bad;
+  }
+  /** After a change that rewrites pages: if any came out different, the change is taken back. */
+  async function keptOrUndone(out, pageList) {
+    let bad = [];
+    try { bad = damagedPages(out, pageList); } catch (e) { console.warn(e); }
+    if (!bad.length) return true;
+    const prev = undo.pop();
+    ui.undo.disabled = !undo.length;
+    close();
+    await open(prev);
+    modified.clear(); selected = null; pagesChanged = true;
+    await reload(prev);
+    gapCache.clear(); redrawAll(); onChange?.();
+    toast(t("editUnsafe", { pages: bad.map((i) => i + 1).join(", ") }), 7000);
+    return false;
+  }
 
   function renderPreview(i, pv, layer) {
     const { page } = getPage(i);
@@ -1523,6 +1577,12 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
     let bytes = null;
     if (apply && (modified.size || undo.length)) {
       try { bytes = save(); } catch (e) { toast(String(e.message || e)); return; }
+      const bad = damagedPages(bytes, [...modified]);
+      if (bad.length) {
+        // stays in editing: the last change can be undone, or Cancel leaves the document as it was
+        toast(t("editUnsafeDone", { pages: bad.map((i) => i + 1).join(", ") }), 9000);
+        return;
+      }
     }
     active = false;
     eventBus.off("pagerendered", onRendered);

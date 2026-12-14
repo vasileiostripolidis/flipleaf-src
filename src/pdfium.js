@@ -10,10 +10,35 @@ export async function getPdfium() {
     const wasmBinary = await (await fetch(BASE + "pdfium/pdfium.wasm")).arrayBuffer();
     const mod = await init({ wasmBinary });
     mod.PDFiumExt_Init();
+    keepColours(mod);
     P = mod;
     return mod;
   })();
   return loading;
+}
+
+/**
+ * When PDFium writes a page's content again (after any edit), it only writes colours that are plain RGB or
+ * grey: a colour in another colour space (indexed, spot/separation, Lab, ICC profiles — common in PDFs made
+ * by Word, printers' drivers and publishing programs) is left out, so it falls back to black. White boxes
+ * turn black or grey and cover text, coloured text turns black. Every object's colours are therefore set
+ * as the RGB they show as, just before the page is written — the page then looks exactly as before.
+ */
+function keepColours(mod) {
+  const write = mod.FPDFPage_GenerateContent;
+  mod.FPDFPage_GenerateContent = (page) => {
+    try {
+      const ex = mod.pdfium.wasmExports, buf = ex.malloc(16), get = (k) => mod.pdfium.getValue(buf + 4 * k, "i32") >>> 0;
+      try {
+        for (let k = 0, n = mod.FPDFPage_CountObjects(page); k < n; k++) {
+          const o = mod.FPDFPage_GetObject(page, k);
+          if (mod.FPDFPageObj_GetFillColor(o, buf, buf + 4, buf + 8, buf + 12)) mod.FPDFPageObj_SetFillColor(o, get(0), get(1), get(2), get(3));
+          if (mod.FPDFPageObj_GetStrokeColor(o, buf, buf + 4, buf + 8, buf + 12)) mod.FPDFPageObj_SetStrokeColor(o, get(0), get(1), get(2), get(3));
+        }
+      } finally { ex.free(buf); }
+    } catch (e) { console.warn(e); }
+    return write(page);
+  };
 }
 
 /* ---------------------------------------------------------- memory helpers (valid after getPdfium) */
