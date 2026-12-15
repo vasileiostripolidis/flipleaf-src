@@ -33,7 +33,7 @@ Flipleaf is a cross-platform PDF reader and editor: a small native shell (Tauri 
 |:--|:--|
 | **~6 MB** installer | Uses the OS web engine (WebView2 / WebKit) instead of bundling Chromium |
 | **0** telemetry | Strict CSP, scoped file I/O through explicit IPC commands; the only request is an optional, signed update check |
-| **25** document tools | Organize, convert, forms, encryption, redaction, compare |
+| **27** document tools | Organize, convert, forms, encryption, redaction, compare |
 | **4** targets | Windows · macOS (Apple silicon + Intel) · Linux · installable PWA |
 | **2** languages | English and Greek, across the UI, installers and license |
 
@@ -96,7 +96,7 @@ AES-256 encryption with permissions, true redaction that removes the content its
 </table>
 
 <p align="center"><img src="./.github/assets/tools.png" width="80%" alt="All tools"></p>
-<p align="center"><sub><b>All tools</b>: 25 document tools in one place</sub></p>
+<p align="center"><sub><b>All tools</b>: 27 document tools in one place</sub></p>
 
 <br>
 
@@ -190,6 +190,8 @@ npm run build      # installers → src-tauri/target/release/bundle/
 Requires [Node.js](https://nodejs.org) 18+ and [Rust](https://rustup.rs) stable. On Linux, also `libwebkit2gtk-4.1-dev librsvg2-dev`.
 Web only, no toolchain: `cd src && python3 -m http.server 8000`.
 
+**Tests:** `npm test` runs every document tool end-to-end in a real browser (headless Chromium via Playwright) on PDFs made on the fly, and checks the results with PDFium: page counts, text, annotations, form fields, encryption, metadata and that removed content is really gone from the file. First time: `npx playwright install chromium` (or set `CHROME_PATH` to an installed Chrome). The *Tests* workflow runs them on every push and pull request.
+
 **Release pipeline:** *Actions → Release → Run workflow*, optionally with *What's new* notes. It builds Windows, a universal macOS app and a Linux AppImage in parallel, signs the update packages and publishes the release with exactly three downloads. The updater manifest (`latest.json`) and the macOS update package are deployed with the website under `/updates/`. Every push to `main` redeploys the web app.
 
 <details>
@@ -198,7 +200,7 @@ Web only, no toolchain: `cd src && python3 -m http.server 8000`.
 
 ```
 .github/
-├─ workflows/              release.yml (installers + updater) · pages.yml (website)
+├─ workflows/              release.yml (installers + updater) · pages.yml (website) · test.yml (tests)
 ├─ scripts/                legal.py (license files) · release_files.py (release text + latest.json)
 ├─ assets/                 README artwork
 └─ SECURITY.md             how to report vulnerabilities
@@ -208,7 +210,7 @@ src/                       web core, shared by desktop and web
 ├─ app.js                  viewer, menus, tools, find, print, presentation, TTS, updates
 ├─ editor.js               content editing (PDFium page objects)
 ├─ signature.js            signature studio, store, placement
-├─ pro.js · pro-strings.js 25 document tools
+├─ pro.js · pro-strings.js 27 document tools
 ├─ pdfium.js · zip.js      PDFium helpers · ZIP + DOCX writer
 ├─ platform.js             desktop ⇄ web adapter
 ├─ licensing.js            feature tiers (all free during launch)
@@ -216,6 +218,7 @@ src/                       web core, shared by desktop and web
 ├─ sw.js · manifest        PWA
 ├─ legal/                  in-app EULA and notices
 └─ vendor/                 pdfjs · pdfium · fonts
+tests/                     end-to-end tests of every tool (npm test)
 src-tauri/                 native shell
 ├─ src/lib.rs              IPC commands, path allow-list, recent files, print, updater
 ├─ tauri.conf.json         window, CSP, file association, bundles, updater key
@@ -251,7 +254,7 @@ src-tauri/                 native shell
 
 <details>
 <summary><b>Is it free?</b></summary>
-<br>Yes, every feature, including the 25 document tools. Any future paid tier applies only to future versions.
+<br>Yes, every feature, including the 27 document tools. Any future paid tier applies only to future versions.
 </details>
 <details>
 <summary><b>Does it phone home or expire?</b></summary>
@@ -287,7 +290,7 @@ License: [All rights reserved](LICENSE) · End-user terms: [EULA.md](legal/EULA.
   - ανάγνωση, φωτεινό/σκούρο θέμα, αναζήτηση, σχόλια
   - επεξεργασία κειμένου και εικόνων μέσα στο PDF
   - υπογραφές: πληκτρολόγηση, σχεδίαση, εισαγωγή φωτογραφίας, αυτόματη δημιουργία
-  - 25 εργαλεία: οργάνωση, συνδυασμός, διαχωρισμός, μετατροπή σε Word, εικόνες ή κείμενο, συμπίεση, φόρμες, κρυπτογράφηση AES-256, redaction, σύγκριση
+  - 27 εργαλεία: οργάνωση, συνδυασμός, διαχωρισμός, μετατροπή σε Word, εικόνες ή κείμενο, συμπίεση, φόρμες, κρυπτογράφηση AES-256, redaction, σύγκριση
 - **Τεχνολογία:** Tauri 2 (Rust) · PDF.js · PDFium σε WebAssembly · vanilla JS
 - **Ενημερώσεις:** μία φορά τον μήνα η εφαρμογή ελέγχει για νέα έκδοση και, αν υπάρχει, την εγκαθιστά με ένα κλικ· από *Βοήθεια → Έλεγχος για ενημερώσεις…* οποιαδήποτε στιγμή
 - **Απόρρητο:** τα αρχεία δεν φεύγουν ποτέ από τη συσκευή

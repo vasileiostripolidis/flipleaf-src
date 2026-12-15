@@ -1,0 +1,29 @@
+# Runs the automated tests (every document tool, in a real browser) on every push and pull request.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Syntax check (every module, as the browser loads it)
+        run: for f in src/*.js; do node --input-type=module --check < "$f" || exit 1; done
+      - run: npx playwright install --with-deps chromium
+      - run: npm test
+      - name: The same tests on the release build (minified bundle in dist/)
+        run: npm run test:build

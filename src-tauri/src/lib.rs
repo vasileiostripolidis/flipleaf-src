@@ -202,7 +202,18 @@ fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
         return Err("Refusing to write: data is not a PDF".into());
     }
     let tmp = target.with_extension("pdf.flipleaf-tmp");
-    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    // flushed to the disk before it replaces the original: after a power cut there is either the
+    // old file or the new one, never a half-written PDF
+    let written = (|| {
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()
+    })();
+    if let Err(e) = written {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e.to_string());
+    }
     std::fs::rename(&tmp, target).or_else(|_| {
         // rename can fail across devices or on some Windows setups; fall back to copy
         std::fs::copy(&tmp, target).map(|_| ()).map_err(|e| e.to_string())?;

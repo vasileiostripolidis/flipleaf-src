@@ -167,6 +167,14 @@ export async function optimizePdf(bytes, { strong = false } = {}) {
   if (alias.size) for (const [, obj] of ctx.enumerateIndirectObjects()) swap(obj);
 
   // 5. keep only what the document still uses
+  dropUnused(ctx, { PDFRef, PDFArray, PDFDict, PDFStream });
+
+  const out = await pdf.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
+  return out.length < bytes.length ? out : null;
+}
+
+/** Deletes every object that nothing in the document refers to any more (left behind by edits). */
+function dropUnused(ctx, { PDFRef, PDFArray, PDFDict, PDFStream }) {
   const keep = new Set(), todo = [];
   const visit = (v) => {
     if (v instanceof PDFRef) { const k = v.toString(); if (!keep.has(k)) { keep.add(k); todo.push(ctx.lookup(v)); } }
@@ -177,7 +185,62 @@ export async function optimizePdf(bytes, { strong = false } = {}) {
   visit(ctx.trailerInfo.Root); visit(ctx.trailerInfo.Info);
   while (todo.length) visit(todo.pop());
   for (const [ref] of ctx.enumerateIndirectObjects()) if (!keep.has(ref.toString())) ctx.delete(ref);
+}
 
-  const out = await pdf.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
-  return out.length < bytes.length ? out : null;
+/**
+ * Makes sure that what was removed from a document is really gone from the file, not just hidden:
+ * PDF editors (PDFium included) keep objects nothing points to any more, so a removed comment, form value
+ * or picture could still be read with a text editor. This drops form fields whose widgets are on no page,
+ * pop-ups of removed comments and every object nothing uses. metadata: also removes the document
+ * information, the XMP metadata and editing leftovers (for "Remove hidden information").
+ * Returns the cleaned bytes, or null for encrypted or unreadable documents.
+ */
+export async function purgePdf(bytes, { metadata = false } = {}) {
+  const { PDFDocument, PDFName, PDFDict, PDFArray, PDFRef, PDFStream } = await load();
+  let pdf;
+  try { pdf = await PDFDocument.load(bytes, { updateMetadata: false, throwOnInvalidObject: false }); }
+  catch { return null; }
+  if (pdf.isEncrypted) return null;
+  const ctx = pdf.context, N = (s) => PDFName.of(s), look = (v) => (v instanceof PDFRef ? ctx.lookup(v) : v);
+
+  // annotations still on a page
+  const onPage = new Set();
+  for (const page of pdf.getPages()) {
+    const annots = look(page.node.get(N("Annots")));
+    if (!(annots instanceof PDFArray)) continue;
+    for (let i = 0; i < annots.size(); i++) { const a = annots.get(i); if (a instanceof PDFRef) onPage.add(a.toString()); }
+    // pop-ups belong to a comment; a pop-up whose comment is gone goes too
+    for (let i = annots.size() - 1; i >= 0; i--) {
+      const ref = annots.get(i), a = look(ref);
+      if (!(a instanceof PDFDict) || a.get(N("Subtype")) !== N("Popup")) continue;
+      const parent = a.get(N("Parent"));
+      if (parent instanceof PDFRef && !onPage.has(parent.toString())) { annots.remove(i); if (ref instanceof PDFRef) onPage.delete(ref.toString()); }
+    }
+  }
+
+  // form fields: keep a field only if one of its widgets is still on a page
+  const form = look(pdf.catalog.get(N("AcroForm")));
+  if (form instanceof PDFDict) {
+    const alive = (ref) => {
+      const f = look(ref);
+      if (!(f instanceof PDFDict)) return false;
+      const kids = look(f.get(N("Kids")));
+      if (kids instanceof PDFArray && kids.size()) {
+        for (let i = kids.size() - 1; i >= 0; i--) if (!alive(kids.get(i))) kids.remove(i);
+        return kids.size() > 0;
+      }
+      return ref instanceof PDFRef && onPage.has(ref.toString()); // a field that is its own widget
+    };
+    const fields = look(form.get(N("Fields")));
+    if (fields instanceof PDFArray) for (let i = fields.size() - 1; i >= 0; i--) if (!alive(fields.get(i))) fields.remove(i);
+  }
+
+  if (metadata) {
+    for (const k of ["Metadata", "PieceInfo", "SpiderInfo"]) pdf.catalog.delete(N(k));
+    for (const page of pdf.getPages()) for (const k of ["PieceInfo", "Metadata", "Thumb"]) page.node.delete(N(k));
+    delete ctx.trailerInfo.Info;
+  }
+
+  dropUnused(ctx, { PDFRef, PDFArray, PDFDict, PDFStream });
+  return pdf.save({ useObjectStreams: true, addDefaultPage: false, updateFieldAppearances: false, objectsPerTick: Infinity });
 }

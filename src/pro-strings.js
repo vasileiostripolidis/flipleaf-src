@@ -54,6 +54,8 @@ addStrings({
   stampConfidential: "CONFIDENTIAL", stampFinal: "FINAL", stampReceived: "RECEIVED", stampReviewed: "REVIEWED", stampVoid: "VOID", compareSame: "No text differences found.",
   compareSummary: "{a} lines added, {r} lines removed, on {p} pages.", compareAdded: "Added", compareRemoved: "Removed", page: "Page",
   apply: "Apply", undoLast: "Undo last", chooseFiles: "Choose files", working: "Working…", deleteComment: "Delete comment",
+  flatten: "Flatten forms & comments…", flattenBody: "Form fields and comments become part of the page: they look the same, but can no longer be changed or removed. Use it before sending a filled-in form.", flattenGo: "Flatten", flattenDone: "Flattened {n} page(s).", flattenNone: "There are no form fields or comments to flatten.",
+  properties: "Document properties…", propTitle: "Title", propAuthor: "Author", propSubject: "Subject", propKeywords: "Keywords", propSaved: "Properties updated.",
 }, {
   pro: "PRO", allTools: "Όλα τα εργαλεία", createPdf: "Δημιουργία PDF", exportTo: "Εξαγωγή σε", allToolsTip: "Όλα τα εργαλεία",
   catEdit: "Επεξεργασία & οργάνωση", catConvert: "Μετατροπή", catForms: "Φόρμες & υπογραφές", catSecurity: "Ασφάλεια", catComments: "Σχόλια & αναθεώρηση",
@@ -101,4 +103,6 @@ addStrings({
   stampConfidential: "ΕΜΠΙΣΤΕΥΤΙΚΟ", stampFinal: "ΤΕΛΙΚΟ", stampReceived: "ΕΛΗΦΘΗ", stampReviewed: "ΕΛΕΓΧΘΗΚΕ", stampVoid: "ΑΚΥΡΟ", compareSame: "Δεν βρέθηκαν διαφορές στο κείμενο.",
   compareSummary: "{a} γραμμές προστέθηκαν, {r} αφαιρέθηκαν, σε {p} σελίδες.", compareAdded: "Προστέθηκε", compareRemoved: "Αφαιρέθηκε", page: "Σελίδα",
   apply: "Εφαρμογή", undoLast: "Αναίρεση τελευταίου", chooseFiles: "Επιλογή αρχείων", working: "Επεξεργασία…", deleteComment: "Διαγραφή σχολίου",
+  flatten: "Ενσωμάτωση φορμών & σχολίων…", flattenBody: "Τα πεδία φόρμας και τα σχόλια γίνονται μέρος της σελίδας: φαίνονται ίδια, αλλά δεν αλλάζουν ούτε αφαιρούνται πια. Χρήσιμο πριν στείλεις μια συμπληρωμένη φόρμα.", flattenGo: "Ενσωμάτωση", flattenDone: "Ενσωματώθηκαν {n} σελίδα(ες).", flattenNone: "Δεν υπάρχουν πεδία φόρμας ή σχόλια για ενσωμάτωση.",
+  properties: "Ιδιότητες εγγράφου…", propTitle: "Τίτλος", propAuthor: "Συντάκτης", propSubject: "Θέμα", propKeywords: "Λέξεις-κλειδιά", propSaved: "Οι ιδιότητες ενημερώθηκαν.",
 });

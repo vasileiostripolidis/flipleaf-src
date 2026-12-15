@@ -4,13 +4,13 @@ import "./pro-strings.js";
 import { PdfDoc, pdfium, readFloats, malloc, free, M, heap, putBytes, wstr, floats, ints } from "./pdfium.js";
 import { hasPro, plan } from "./licensing.js";
 import { makeZip, makeDocx } from "./zip.js";
-import { optimizePdf } from "./optimize.js";
+import { optimizePdf, purgePdf } from "./optimize.js";
 import { openScanner } from "./scan.js";
 import { layoutDocx } from "./docx-layout.js";
 import { findWatermarks, readArtifactSections, showEntries, removeEntries, markAsWatermark, greyPage, sameLook, pagePicture } from "./unwatermark.js";
 
 const FONT_URL = new URL("./vendor/fonts/", import.meta.url).href;
-const FPDF = { TEXT: 1, IMAGE: 3, ANNOT_TEXT: 1, ANNOT_LINE: 4, ANNOT_SQUARE: 5, ANNOT_CIRCLE: 6, FIELD_CHECK: 2, FIELD_TEXT: 6, FIELD_SIGN: 7 };
+const FPDF = { TEXT: 1, IMAGE: 3, ANNOT_TEXT: 1, ANNOT_FILE: 17, ANNOT_LINE: 4, ANNOT_SQUARE: 5, ANNOT_CIRCLE: 6, FIELD_CHECK: 2, FIELD_TEXT: 6, FIELD_SIGN: 7 };
 
 export function installPro(app) {
   const { t, toast, icon, dialog, busy, platform, viewer, eventBus, pdfjsLib, LANG } = app;
@@ -55,13 +55,18 @@ export function installPro(app) {
   /** Adds quarter turns (deg: 90/180/270) to page k. */
   function addRotation(doc, k, deg) { const pg = doc.page(k); P().FPDFPage_SetRotation(pg, (P().FPDFPage_GetRotation(pg) + deg / 90) % 4); }
 
-  /** Opens the current document in PDFium, runs fn, and loads the result back into the viewer. */
-  async function modify(fn, message = t("working")) {
+  /**
+   * Opens the current document in PDFium, runs fn, and loads the result back into the viewer.
+   * purge: afterwards, removes from the file what is no longer used, so that deleted content can't be
+   * recovered from it (redaction, hidden information); metadata too when purge is "metadata".
+   */
+  async function modify(fn, message = t("working"), { purge = false } = {}) {
     const overlay = busy(message);
     try {
       const doc = await PdfDoc.open(await bytesNow(), pw());
       let out;
       try { const r = await fn(doc); if (r === false) return false; out = doc.save(); } finally { doc.close(); }
+      if (purge) out = (await purgePdf(out, { metadata: purge === "metadata" })) || out;
       await app.replaceDocumentData(out);
       return true;
     } finally { overlay.remove(); }
@@ -123,10 +128,13 @@ export function installPro(app) {
     return m[key];
   }
 
-  /** Maps upright ("visual") page coordinates to PDF user space, honouring /Rotate and the media box. */
+  /**
+   * Maps upright ("visual") page coordinates to PDF user space, honouring /Rotate and the visible area
+   * (the crop box): (0, 0) is the bottom-left corner of what the reader sees.
+   */
   function pageFrame(doc, i) {
     const pg = doc.page(i), rot = P().FPDFPage_GetRotation(pg);
-    const [l, b, r, tp] = doc.mediaBox(i) || [0, 0, ...doc.size(i)];
+    const [l, b, r, tp] = doc.visibleBox(i);
     const w = r - l, h = tp - b;
     const W = rot % 2 ? h : w, H = rot % 2 ? w : h;
     const toUser = (vx, vy) => [[vx, vy], [w - vy, vx], [w - vx, h - vy], [vy, h - vx]][rot].map((v, k) => v + (k ? b : l));
@@ -153,6 +161,9 @@ export function installPro(app) {
     P().FPDFPage_InsertObject(pg, obj);
     return obj;
   }
+
+  /** A number typed in a field, or the default when the field is empty or not a number (0 stays 0). */
+  function numberOr(text, fallback) { const n = parseFloat(text); return Number.isFinite(n) ? n : fallback; }
 
   function hexRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 
@@ -404,17 +415,18 @@ export function installPro(app) {
 
     const close = () => { io.disconnect(); view.remove(); removeEventListener("keydown", key, true); };
     const key = (e) => {
+      // a dialog on top (e.g. "Split every … pages") or a field being typed in gets the keys, not the page grid
+      if (document.getElementById("dlg")?.open || e.target.closest?.("input, textarea, select, dialog")) return;
       if (e.key === "Escape") { e.stopPropagation(); close(); }
       if ((e.key === "Delete" || e.key === "Backspace") && selected.size) { e.preventDefault(); e.stopPropagation(); act("del"); }
       if ((e.ctrlKey || e.metaKey) && (e.code === "KeyA" || e.key.toLowerCase() === "a")) { e.preventDefault(); e.stopPropagation(); selected = new Set(entries); render(); }
-      if (e.target.closest?.("input, textarea, select")) return;
       const clip = { KeyC: "copy", KeyX: "cut", KeyV: "paste" }[e.code];
       if ((e.ctrlKey || e.metaKey) && clip) { e.preventDefault(); e.stopPropagation(); act(clip); }
     };
     addEventListener("keydown", key, true);
     const sel = () => entries.filter((e) => selected.has(e));
 
-    async function act(a) {
+    let act = async function (a) {
       if (a === "cancel") return close();
       if (a === "rotL" || a === "rotR") { for (const e of sel()) e.rot = (e.rot + (a === "rotR" ? 90 : 270)) % 360; return render(); }
       if (a === "del") {
@@ -459,8 +471,10 @@ export function installPro(app) {
         return toast(t("orgPasted", { n: pasted.length }));
       }
       if (a === "blank") {
-        const at = Math.max(...sel().map((e) => entries.indexOf(e)), entries.length - 1) + 1;
-        entries.splice(at, 0, { blank: true, src: -1, index: 0, rot: 0 }); return render();
+        // right after the last selected page, or at the end when nothing is selected
+        const at = (selected.size ? Math.max(...sel().map((e) => entries.indexOf(e))) : entries.length - 1) + 1;
+        const blank = { blank: true, src: -1, index: 0, rot: 0 };
+        entries.splice(at, 0, blank); selected = new Set([blank]); lastClicked = at; return render();
       }
       if (a === "insert") {
         const [f] = await pickFiles("application/pdf,.pdf", false);
@@ -488,8 +502,11 @@ export function installPro(app) {
         const overlay = busy(t("working"));
         try { await applyInPlace(entries, files); close(); } finally { overlay.remove(); }
       }
-    }
+    };
     view.querySelector("header").addEventListener("click", (e) => { const b = e.target.closest("[data-a]"); if (b) act(b.dataset.a); });
+    const act0 = act;
+    // every action reports its failure instead of failing silently (e.g. a damaged or password-protected file to insert)
+    act = async (a) => { try { return await act0(a); } catch (err) { console.error(err); toast(t("failed", { err: err?.message || err }), 6000); } };
 
     /** Builds a brand-new PDF from page entries (extract / split). */
     async function buildNew(list) {
@@ -691,7 +708,7 @@ export function installPro(app) {
     app.store.set("hf", v);
     await stampAll(range, (i, total) => [
       ["hl", 0, "top"], ["hc", 0.5, "top"], ["hr", 1, "top"], ["fl", 0, "bottom"], ["fc", 0.5, "bottom"], ["fr", 1, "bottom"],
-    ].filter(([k]) => v[k].trim()).map(([k, align, where]) => ({ text: tokens(v[k], i, total), align, where })), { size: +v.size || 9, color: hexRgb(v.color), margin: (+v.margin || 12) * 72 / 25.4 });
+    ].filter(([k]) => v[k].trim()).map(([k, align, where]) => ({ text: tokens(v[k], i, total), align, where })), { size: +v.size || 9, color: hexRgb(v.color), margin: numberOr(v.margin, 12) * 72 / 25.4 });
   });
 
   async function stampAll(range, linesFor, { size, color, margin }) {
@@ -725,7 +742,7 @@ export function installPro(app) {
       const total = doc.count;
       for (const i of range.pages(total)) {
         const fr = pageFrame(doc, i);
-        const obj = await stampText(doc, i, tokens(v.text, i, total), { x: fr.W / 2, y: fr.H / 2, size: +v.size || 60, color: hexRgb(v.color), opacity: (+v.opacity || 20) / 100, angle: +v.angle || 0, bold: true, center: true });
+        const obj = await stampText(doc, i, tokens(v.text, i, total), { x: fr.W / 2, y: fr.H / 2, size: numberOr(v.size, 60) || 60, color: hexRgb(v.color), opacity: numberOr(v.opacity, 20) / 100, angle: numberOr(v.angle, 0), bold: true, center: true });
         markAsWatermark(doc, obj); // so that it can be found and removed again exactly
       }
     });
@@ -799,6 +816,25 @@ export function installPro(app) {
         toast(t("unwmDone", { n: pages.size }), 5000);
       } finally { overlay.remove(); }
     } finally { doc.close(); }
+  });
+
+  /** Title, author, subject and keywords (what file managers and search show). */
+  const properties = gate("properties", async () => {
+    const KEYS = [["Title", "propTitle"], ["Author", "propAuthor"], ["Subject", "propSubject"], ["Keywords", "propKeywords"]];
+    const meta = await app.doc.pdf.getMetadata().catch(() => null);
+    const box = el("div");
+    for (const [key, label] of KEYS) {
+      const row = html(`<label class="frow col"><span></span><input class="field" data-k="${key}"></label>`).firstElementChild;
+      row.querySelector("span").textContent = t(label);
+      row.querySelector("input").value = meta?.info?.[key] || "";
+      box.append(row);
+    }
+    if (await ask(t("properties").replace("…", ""), box) !== "ok") return;
+    const v = readFields(box);
+    await modify((doc) => {
+      for (const [key] of KEYS) { const p = wstr(v[key].trim()); P().EPDF_SetMetaText(doc.h, key, p); free(p); }
+    });
+    toast(t("propSaved"));
   });
 
   const bates = gate("bates", async () => {
@@ -1017,6 +1053,10 @@ export function installPro(app) {
             const px = (() => { const p = malloc(8); try { return P().FPDFImageObj_GetImagePixelSize(obj, p, p + 4) ? [M().getValue(p, "i32"), M().getValue(p + 4, "i32")] : null; } finally { free(p); } })();
             const b = readFloats(4, (p) => P().FPDFPageObj_GetBounds(obj, p, p + 4, p + 8, p + 12));
             if (!px || !b || px[0] * px[1] < 40000) continue;
+            // black-and-white pictures (scans, stencil masks) are already tiny and sharp; as JPEG they get bigger and blurry
+            const bits = (() => { const p = malloc(28); try { return P().FPDFImageObj_GetImageMetadata(obj, pg, p) ? M().getValue(p + 16, "i32") : 0; } finally { free(p); } })();
+            if (bits === 1) continue;
+            const rawSize = P().FPDFImageObj_GetImageDataRaw(obj, 0, 0);
             const dpi = px[0] / Math.max(1, (b[2] - b[0]) / 72);
             const scale = Math.min(1, target / dpi);
             const bitmap = P().FPDFImageObj_GetBitmap(obj);
@@ -1035,6 +1075,7 @@ export function installPro(app) {
             const c2 = el("canvas"); c2.width = Math.max(1, Math.round(w * scale)); c2.height = Math.max(1, Math.round(h * scale));
             const g2 = c2.getContext("2d"); g2.imageSmoothingQuality = "high"; g2.drawImage(c1, 0, 0, c2.width, c2.height);
             const jpg = new Uint8Array(await (await new Promise((res) => c2.toBlob(res, "image/jpeg", quality))).arrayBuffer());
+            if (rawSize && jpg.length >= rawSize * 0.9) continue; // not worth it: keep the original picture as it is
             const dp = putBytes(jpg);
             if (P().EPDFImageObj_SetJpeg(pg, 0, obj, dp, jpg.length)) changed = true;
             free(dp);
@@ -1091,6 +1132,17 @@ export function installPro(app) {
       }
     });
     toast(t("fieldsAdded", { n: items.length }));
+  });
+
+  /** Makes form fields and comments part of the page content (as they look), so they can't be changed any more. */
+  const flatten = gate("flatten", async () => {
+    if (await ask(t("flatten").replace("…", ""), el("p", t("flattenBody")), t("flattenGo")) !== "ok") return;
+    let n = 0;
+    const changed = await modify((doc) => {
+      for (let i = 0; i < doc.count; i++) if (P().FPDFPage_Flatten(doc.page(i), 1 /* FLAT_PRINT: as printed */) === 1) n++;
+      if (!n) return false;
+    }, t("working"), { purge: true }); // the form's fields, no longer on any page, are removed from the file
+    toast(changed ? t("flattenDone", { n }) : t("flattenNone"), 5000);
   });
 
   /** Finds blank lines like "Name: ________" and returns areas for text fields. */
@@ -1156,7 +1208,16 @@ export function installPro(app) {
     await modify((doc) => {
       for (const key of ["Title", "Author", "Subject", "Keywords", "Creator", "Producer"]) { const p = wstr(""); P().EPDF_SetMetaText(doc.h, key, p); free(p); }
       for (let n = P().FPDFDoc_GetAttachmentCount(doc.h); n > 0; n--) if (P().FPDFDoc_DeleteAttachment(doc.h, n - 1)) removed++;
-    });
+      // files attached to comments (paper-clip icons) are attachments too
+      for (let i = 0; i < doc.count; i++) {
+        const pg = doc.page(i);
+        for (let k = P().FPDFPage_GetAnnotCount(pg) - 1; k >= 0; k--) {
+          const a = P().FPDFPage_GetAnnot(pg, k), sub = P().FPDFAnnot_GetSubtype(a);
+          P().FPDFPage_CloseAnnot(a);
+          if (sub === FPDF.ANNOT_FILE && P().FPDFPage_RemoveAnnot(pg, k)) removed++;
+        }
+      }
+    }, t("working"), { purge: "metadata" }); // XMP metadata, editing leftovers and everything removed: gone from the file
     toast(t("sanitized", { n: removed }), 5000);
   });
 
@@ -1187,6 +1248,15 @@ export function installPro(app) {
             const bb = readFloats(4, (p) => P().FPDFPageObj_GetBounds(obj, p, p + 4, p + 8, p + 12));
             if (bb && bb[0] < r && bb[2] > l && bb[1] < tp && bb[3] > b && P().FPDFPage_RemoveObject(pg, obj)) P().FPDFPageObj_Destroy(obj);
           }
+          // comments, form fields and links over the area: their text would still be in the file
+          for (let k = P().FPDFPage_GetAnnotCount(pg) - 1; k >= 0; k--) {
+            const a = P().FPDFPage_GetAnnot(pg, k);
+            const ar = readFloats(4, (p) => P().FPDFAnnot_GetRect(a, p)); // left, top, right, bottom
+            P().FPDFPage_CloseAnnot(a);
+            if (!ar) continue;
+            const [al, ar2] = [Math.min(ar[0], ar[2]), Math.max(ar[0], ar[2])], [ab, at] = [Math.min(ar[1], ar[3]), Math.max(ar[1], ar[3])];
+            if (al < r && ar2 > l && ab < tp && at > b) P().FPDFPage_RemoveAnnot(pg, k);
+          }
           const box = P().FPDFPageObj_CreateNewRect(l, b, r - l, tp - b);
           P().FPDFPageObj_SetFillColor(box, 0, 0, 0, 255);
           P().FPDFPath_SetDrawMode(box, 1, false);
@@ -1194,7 +1264,7 @@ export function installPro(app) {
         }
         P().FPDFPage_GenerateContent(pg);
       }
-    });
+    }, t("working"), { purge: true }); // what was removed must not stay in the file as unused objects
     toast(t("redactDone"), 6000);
   });
 
@@ -1384,13 +1454,15 @@ export function installPro(app) {
       { id: "organize", icon: "layout-grid", run: organize }, { id: "combine", icon: "copy", run: combine, noDoc: true },
       { id: "insertPages", icon: "plus", run: insertPages }, { id: "extract", icon: "download", run: extract }, { id: "split", icon: "columns-2", run: split },
       { id: "crop", icon: "scale", run: crop }, { id: "headerFooter", icon: "a-large-small", run: () => headerFooter() },
-      { id: "watermark", icon: "type", run: watermark }, { id: "removeWatermark", icon: "eraser", run: removeWatermark }, { id: "bates", icon: "keyboard", run: bates } ] },
+      { id: "watermark", icon: "type", run: watermark }, { id: "removeWatermark", icon: "eraser", run: removeWatermark }, { id: "bates", icon: "keyboard", run: bates },
+      { id: "properties", icon: "info", run: properties } ] },
     { cat: "catConvert", items: [
       { id: "scan", icon: "scan-line", run: () => scan(), noDoc: true }, { id: "imagesToPdf", icon: "image-plus", run: imagesToPdf, noDoc: true }, { id: "exportWord", icon: "file-text", run: exportWord },
       { id: "exportImages", icon: "image-plus", run: exportImages }, { id: "exportText", icon: "scroll-text", run: exportText },
       { id: "compress", icon: "minus", run: compress } ] },
     { cat: "catForms", items: [
-      { id: "prepareForm", icon: "text-cursor-input", run: prepareForm }, { id: "toolSign", icon: "signature", run: () => app.signDialog(), free: true } ] },
+      { id: "prepareForm", icon: "text-cursor-input", run: prepareForm }, { id: "flatten", icon: "file-text", run: flatten },
+      { id: "toolSign", icon: "signature", run: () => app.signDialog(), free: true } ] },
     { cat: "catSecurity", items: [
       { id: "protect", icon: "scale", run: protect }, { id: "removeSecurity", icon: "x", run: removeSecurity },
       { id: "redact", icon: "eraser", run: redact }, { id: "sanitize", icon: "trash-2", run: sanitize } ] },
@@ -1423,5 +1495,8 @@ export function installPro(app) {
     await wideDialog({ title: t("allTools"), body: box, buttons: [] });
   }
 
-  return { menuItems, allTools, refreshComments, pickActive: () => pick.active, organize, combine, imagesToPdf, scan, scanImage, protect, redact, compare, exportWord, compress, notes, shapes, stamps, prepareForm, headerFooter, watermark, removeWatermark };
+  /** Runs a tool from the catalogue by its id (used by the menus' keyboard paths and the automated tests). */
+  const runTool = (id) => TOOLS.flatMap((g) => g.items).find((it) => it.id === id)?.run();
+
+  return { menuItems, allTools, runTool, refreshComments, pickActive: () => pick.active, organize, combine, imagesToPdf, scan, scanImage, protect, redact, compare, exportWord, compress, notes, shapes, stamps, prepareForm, headerFooter, watermark, removeWatermark };
 }

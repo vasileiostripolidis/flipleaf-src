@@ -92,6 +92,15 @@ export class PdfDoc {
 
   size(i) { const pg = this.page(i); return [P.FPDF_GetPageWidthF(pg), P.FPDF_GetPageHeightF(pg)]; }
   mediaBox(i) { return readFloats(4, (p) => P.FPDFPage_GetMediaBox(this.page(i), p, p + 4, p + 8, p + 12)); } // l, b, r, t
+  /** The part of the page that is shown and printed: the crop box within the media box (l, b, r, t). */
+  visibleBox(i) {
+    const media = this.mediaBox(i) || [0, 0, ...this.size(i)];
+    const crop = readFloats(4, (p) => P.FPDFPage_GetCropBox(this.page(i), p, p + 4, p + 8, p + 12));
+    if (!crop) return media;
+    const box = [Math.max(Math.min(crop[0], crop[2]), media[0]), Math.max(Math.min(crop[1], crop[3]), media[1]),
+      Math.min(Math.max(crop[0], crop[2]), media[2]), Math.min(Math.max(crop[1], crop[3]), media[3])];
+    return box[2] - box[0] > 1 && box[3] - box[1] > 1 ? box : media;
+  }
 
   save() {
     for (const i of this.pages.keys()) P.FPDFPage_GenerateContent(this.page(i));
