@@ -36,7 +36,7 @@ async function changeDoc(page, id, steps) {
 async function textBounds(page, bytes, pageIndex, needle) {
   return page.evaluate(async ({ arr, pageIndex, needle }) => {
     const { PdfDoc, pdfium, malloc, free, M } = await import("/src/pdfium.js");
-    const P = pdfium(), doc = await PdfDoc.open(Uint8Array.from(arr));
+    const doc = await PdfDoc.open(Uint8Array.from(arr)), P = pdfium(); // open first: it loads PDFium
     try {
       const tp = P.FPDFText_LoadPage(doc.page(pageIndex)), n = P.FPDFText_CountChars(tp);
       const buf = malloc(2 * (n + 1)); P.FPDFText_GetText(tp, 0, n, buf);

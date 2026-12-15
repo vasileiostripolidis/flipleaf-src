@@ -25,3 +25,5 @@ jobs:
         run: for f in src/*.js; do node --input-type=module --check < "$f" || exit 1; done
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: The same tests on the release build (minified bundle in dist/)
+        run: npm run test:build

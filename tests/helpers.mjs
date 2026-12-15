@@ -18,7 +18,8 @@ export async function newApp() {
   const errors = [];
   page.on("pageerror", (e) => errors.push("pageerror: " + e.message));
   page.on("console", (m) => { if (m.type() === "error") errors.push("console: " + m.text()); });
-  await page.goto(server.url + "/src/index.html");
+  // APP_DIR=dist tests the release build (npm run build:web first) instead of the source
+  await page.goto(server.url + `/${process.env.APP_DIR || "src"}/index.html`);
   await page.waitForFunction(() => !!window.flipleaf?.pro);
   return { page, errors, close: () => ctx.close() };
 }
