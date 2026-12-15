@@ -12,6 +12,9 @@ const dev = process.argv.includes("--dev");
 const desktop = process.argv.includes("--desktop");
 rmSync(OUT, { recursive: true, force: true });
 cpSync(SRC, OUT, { recursive: true });
+// PDF.js only loads these JavaScript copies of its image decoders where WebAssembly is unavailable; Flipleaf
+// needs WebAssembly anyway (PDFium), so they would never be used: ~470 KB less in every download.
+for (const f of ["jbig2_nowasm_fallback.js", "openjpeg_nowasm_fallback.js"]) rmSync(join(OUT, "vendor/pdfjs/wasm", f), { force: true });
 if (dev) { console.log("dist/: plain copy (dev)"); process.exit(0); }
 
 // Stops casual inspection: developer-tools shortcuts, "view source" and the browser's right-click menu

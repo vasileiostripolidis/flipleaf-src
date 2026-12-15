@@ -40,7 +40,7 @@ Flipleaf is a cross-platform PDF reader and editor: a small native shell (Tauri 
 |:--|:--|
 | **~6 MB** installer | Uses the OS web engine (WebView2 / WebKit) instead of bundling Chromium |
 | **0** telemetry | Strict CSP, scoped file I/O through explicit IPC commands; the only request is an optional, signed update check |
-| **25** document tools | Organize, convert, forms, encryption, redaction, compare |
+| **27** document tools | Organize, convert, forms, encryption, redaction, compare |
 | **4** targets | Windows · macOS (Apple silicon + Intel) · Linux · installable PWA |
 | **2** languages | English and Greek, across the UI, installers and license |
 
@@ -103,7 +103,7 @@ AES-256 encryption with permissions, true redaction that removes the content its
 </table>
 
 <p align="center"><img src="./.github/assets/tools.png" width="80%" alt="All tools"></p>
-<p align="center"><sub><b>All tools</b>: 25 document tools in one place</sub></p>
+<p align="center"><sub><b>All tools</b>: 27 document tools in one place</sub></p>
 
 <br>
 
@@ -211,7 +211,7 @@ Builds are not code-signed yet, which is why the system asks once. Flipleaf regi
 
 <details>
 <summary><b>Is it free?</b></summary>
-<br>Yes, every feature, including the 25 document tools. Any future paid tier applies only to future versions.
+<br>Yes, every feature, including the 27 document tools. Any future paid tier applies only to future versions.
 </details>
 <details>
 <summary><b>Does it phone home or expire?</b></summary>
@@ -247,7 +247,7 @@ License: [All rights reserved](LICENSE) · End-user terms: [EULA.md](legal/EULA.
   - ανάγνωση, φωτεινό/σκούρο θέμα, αναζήτηση, σχόλια
   - επεξεργασία κειμένου και εικόνων μέσα στο PDF
   - υπογραφές: πληκτρολόγηση, σχεδίαση, εισαγωγή φωτογραφίας, αυτόματη δημιουργία
-  - 25 εργαλεία: οργάνωση, συνδυασμός, διαχωρισμός, μετατροπή σε Word, εικόνες ή κείμενο, συμπίεση, φόρμες, κρυπτογράφηση AES-256, redaction, σύγκριση
+  - 27 εργαλεία: οργάνωση, συνδυασμός, διαχωρισμός, μετατροπή σε Word, εικόνες ή κείμενο, συμπίεση, φόρμες, κρυπτογράφηση AES-256, redaction, σύγκριση
 - **Τεχνολογία:** Tauri 2 (Rust) · PDF.js · PDFium σε WebAssembly · vanilla JS
 - **Ενημερώσεις:** μία φορά τον μήνα η εφαρμογή ελέγχει για νέα έκδοση και, αν υπάρχει, την εγκαθιστά με ένα κλικ· από *Βοήθεια → Έλεγχος για ενημερώσεις…* οποιαδήποτε στιγμή
 - **Απόρρητο:** τα αρχεία δεν φεύγουν ποτέ από τη συσκευή

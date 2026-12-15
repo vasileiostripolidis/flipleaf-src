@@ -7,11 +7,14 @@
   "scripts": {
     "tauri": "tauri",
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2",
     "esbuild": "^0.28.2",
-    "javascript-obfuscator": "^5.9.1"
+    "javascript-obfuscator": "^5.9.1",
+    "pdf-lib": "^1.17.1",
+    "playwright": "^1.66.0"
   }
 }
