@@ -551,3 +551,7 @@ html[data-theme="dark"] .epage-del:hover { background: color-mix(in srgb, #d9302
 .page.edrop { outline: 3px solid var(--brand); outline-offset: 2px; }
 .org-grid { position: relative; }
 .org-band { position: absolute; z-index: 5; border: 1px solid var(--brand); background: color-mix(in srgb, var(--brand) 14%, transparent); border-radius: 3px; pointer-events: none; }
+.unwm-list { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow: auto; }
+.unwm-list .check-row { margin-top: 2px; }
+.unwm-list .check-row b { font-weight: 600; }
+.unwm-preview { display: block; margin: 0 auto; max-width: 100%; border: 1px solid var(--border, #ccc); box-shadow: 0 1px 4px rgba(0,0,0,.15); }

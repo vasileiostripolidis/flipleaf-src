@@ -7,6 +7,7 @@ import { makeZip, makeDocx } from "./zip.js";
 import { optimizePdf } from "./optimize.js";
 import { openScanner } from "./scan.js";
 import { layoutDocx } from "./docx-layout.js";
+import { findWatermarks, readArtifactSections, showEntries, removeEntries, markAsWatermark, greyPage, sameLook, pagePicture } from "./unwatermark.js";
 
 const FONT_URL = new URL("./vendor/fonts/", import.meta.url).href;
 const FPDF = { TEXT: 1, IMAGE: 3, ANNOT_TEXT: 1, ANNOT_LINE: 4, ANNOT_SQUARE: 5, ANNOT_CIRCLE: 6, FIELD_CHECK: 2, FIELD_TEXT: 6, FIELD_SIGN: 7 };
@@ -150,6 +151,7 @@ export function installPro(app) {
     const m = [c * d0 + s * d2, c * d1 + s * d3, -s * d0 + c * d2, -s * d1 + c * d3, ux, uy];
     P().FPDFPageObj_Transform(obj, ...m);
     P().FPDFPage_InsertObject(pg, obj);
+    return obj;
   }
 
   function hexRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -723,9 +725,80 @@ export function installPro(app) {
       const total = doc.count;
       for (const i of range.pages(total)) {
         const fr = pageFrame(doc, i);
-        await stampText(doc, i, tokens(v.text, i, total), { x: fr.W / 2, y: fr.H / 2, size: +v.size || 60, color: hexRgb(v.color), opacity: (+v.opacity || 20) / 100, angle: +v.angle || 0, bold: true, center: true });
+        const obj = await stampText(doc, i, tokens(v.text, i, total), { x: fr.W / 2, y: fr.H / 2, size: +v.size || 60, color: hexRgb(v.color), opacity: (+v.opacity || 20) / 100, angle: +v.angle || 0, bold: true, center: true });
+        markAsWatermark(doc, obj); // so that it can be found and removed again exactly
       }
     });
+  });
+
+  function pageList(pages) {
+    const parts = [];
+    for (let k = 0; k < pages.length; k++) {
+      let e = k;
+      while (e + 1 < pages.length && pages[e + 1] === pages[e] + 1) e++;
+      parts.push(e > k ? `${pages[k] + 1}–${pages[e] + 1}` : `${pages[k] + 1}`);
+      k = e;
+    }
+    return parts.length > 6 ? parts.slice(0, 6).join(", ") + ", …" : parts.join(", ");
+  }
+
+  const removeWatermark = gate("removeWatermark", async () => {
+    let overlay = busy(t("unwmLooking"));
+    const bytes = await bytesNow();
+    let artifacts = [];
+    try { artifacts = await readArtifactSections(bytes.slice()); } catch (e) { console.warn(e); }
+    const doc = await PdfDoc.open(bytes, pw());
+    try {
+      let entries;
+      try { entries = findWatermarks(doc, artifacts); } finally { overlay.remove(); }
+      if (!entries.length) {
+        await dialog({ title: t("removeWatermark"), body: el("p", t("unwmNone")), buttons: [{ label: t("ok"), value: "ok", kind: "primary" }] });
+        return;
+      }
+      const kindName = { marked: "unwmMarked", annot: "unwmAnnot", text: "unwmText", image: "unwmImage", shape: "unwmShape" };
+      const box = html(`<p class="muted small" style="margin:0 0 8px">${t("unwmIntro")}</p><div class="unwm-list"></div>
+        <p class="muted small unwm-cap" style="margin:10px 0 4px"></p><canvas class="unwm-preview"></canvas>`);
+      const list = box.querySelector(".unwm-list"), canvas = box.querySelector("canvas"), cap = box.querySelector(".unwm-cap");
+      const checks = entries.map((g) => {
+        const row = el("label"); row.className = "check-row";
+        const cb = el("input"); cb.type = "checkbox"; cb.checked = true;
+        const span = el("span");
+        span.append(el("b", g.label && g.kind !== "annot" ? `«${g.label}»` : t(kindName[g.kind])));
+        span.append(el("span", ` — ${g.label && g.kind !== "annot" ? t(kindName[g.kind]) + ", " : ""}${t("unwmPages", { p: pageList(g.pages) })}`, { className: "muted" }));
+        row.append(cb, span); list.append(row);
+        cb.onchange = preview;
+        return cb;
+      });
+      function preview() {
+        const chosen = entries.filter((_, k) => checks[k].checked);
+        const page = (chosen[0] || entries[0]).pages[0];
+        showEntries(doc, chosen, false);
+        try {
+          const img = pagePicture(doc.page(page), 300);
+          canvas.width = img.width; canvas.height = img.height;
+          canvas.getContext("2d").putImageData(img, 0, 0);
+        } finally { showEntries(doc, chosen, true); }
+        cap.textContent = t("unwmPreview", { n: page + 1 });
+      }
+      preview();
+      if (await ask(t("removeWatermark"), box, t("unwmGo")) !== "ok") return;
+      const chosen = entries.filter((_, k) => checks[k].checked);
+      if (!chosen.length) return;
+      overlay = busy(t("working"));
+      try {
+        const touched = removeEntries(doc, chosen);
+        const pages = new Set([...touched, ...chosen.flatMap((g) => g.pages)]);
+        const want = new Map([...pages].map((i) => [i, greyPage(doc.page(i))]));
+        const out = doc.save();
+        // what is written must look exactly like the page without the watermark — otherwise nothing changes
+        const check = await PdfDoc.open(out, pw());
+        let bad = [];
+        try { bad = [...pages].filter((i) => !sameLook(want.get(i), greyPage(check.page(i)))); } finally { check.close(); }
+        if (bad.length) { toast(t("unwmUnsafe", { pages: bad.map((i) => i + 1).join(", ") }), 8000); return; }
+        await app.replaceDocumentData(out);
+        toast(t("unwmDone", { n: pages.size }), 5000);
+      } finally { overlay.remove(); }
+    } finally { doc.close(); }
   });
 
   const bates = gate("bates", async () => {
@@ -1311,7 +1384,7 @@ export function installPro(app) {
       { id: "organize", icon: "layout-grid", run: organize }, { id: "combine", icon: "copy", run: combine, noDoc: true },
       { id: "insertPages", icon: "plus", run: insertPages }, { id: "extract", icon: "download", run: extract }, { id: "split", icon: "columns-2", run: split },
       { id: "crop", icon: "scale", run: crop }, { id: "headerFooter", icon: "a-large-small", run: () => headerFooter() },
-      { id: "watermark", icon: "type", run: watermark }, { id: "bates", icon: "keyboard", run: bates } ] },
+      { id: "watermark", icon: "type", run: watermark }, { id: "removeWatermark", icon: "eraser", run: removeWatermark }, { id: "bates", icon: "keyboard", run: bates } ] },
     { cat: "catConvert", items: [
       { id: "scan", icon: "scan-line", run: () => scan(), noDoc: true }, { id: "imagesToPdf", icon: "image-plus", run: imagesToPdf, noDoc: true }, { id: "exportWord", icon: "file-text", run: exportWord },
       { id: "exportImages", icon: "image-plus", run: exportImages }, { id: "exportText", icon: "scroll-text", run: exportText },
@@ -1350,5 +1423,5 @@ export function installPro(app) {
     await wideDialog({ title: t("allTools"), body: box, buttons: [] });
   }
 
-  return { menuItems, allTools, refreshComments, pickActive: () => pick.active, organize, combine, imagesToPdf, scan, scanImage, protect, redact, compare, exportWord, compress, notes, shapes, stamps, prepareForm, headerFooter };
+  return { menuItems, allTools, refreshComments, pickActive: () => pick.active, organize, combine, imagesToPdf, scan, scanImage, protect, redact, compare, exportWord, compress, notes, shapes, stamps, prepareForm, headerFooter, watermark, removeWatermark };
 }

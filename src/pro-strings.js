@@ -6,7 +6,7 @@ addStrings({
   launchFree: "Pro tools are free during the launch period.",
   // organize
   organize: "Organize pages", combine: "Combine files…", split: "Split document…", extract: "Extract pages…", insertPages: "Insert pages from file…",
-  crop: "Crop pages…", headerFooter: "Header, footer & page numbers…", watermark: "Watermark…", bates: "Bates numbering…",
+  crop: "Crop pages…", headerFooter: "Header, footer & page numbers…", watermark: "Watermark…", removeWatermark: "Remove watermark…", bates: "Bates numbering…",
   orgRotL: "Rotate left", orgRotR: "Rotate right", orgDelete: "Delete", orgBlank: "Insert blank page", orgInsert: "Insert from file", orgExtract: "Extract",
   orgSplit: "Split", orgCopy: "Copy", orgCut: "Cut", orgPaste: "Paste", orgPickFirst: "Select pages first.", orgCopied: "{n} page(s) copied. Select where they go and paste (Ctrl+V); they can also go into another document.", orgCutDone: "{n} page(s) cut. Select where they go and paste (Ctrl+V).", orgPasted: "{n} page(s) pasted.", orgClipEmpty: "Copy or cut some pages first.", orgApply: "Apply changes", orgHint: "Click to select (Ctrl/Shift for many) · drag over the empty space to select several · drag a page to reorder · Ctrl+C / Ctrl+X / Ctrl+V copy, cut and paste pages", orgSelected: "{n} selected",
   orgEmpty: "A document needs at least one page.", combined: "Combined document", combineOrder: "Set the order: drag a file, or use the arrows. File 1 comes first.", combineAdd: "Add files…", combineCurrent: "open document", combineGo: "Combine", moveUp: "Move up", moveDown: "Move down", combinePages: "{n} pages", splitEvery: "Split every", splitPages: "pages", splitDone: "{n} files saved.",
@@ -18,6 +18,7 @@ addStrings({
   hfLeft: "Left", hfCenter: "Center", hfRight: "Right", hfHeader: "Header", hfFooter: "Footer", hfTokens: "You can use {page}, {pages}, {date}, {file}, {bates}.",
   fontSize: "Size", color: "Color", margin: "Margin",
   wmText: "Text", wmOpacity: "Opacity", wmAngle: "Angle", wmDefault: "CONFIDENTIAL",
+  unwmLooking: "Looking for watermarks…", unwmNone: "No watermark was found in this document. If something still looks like one, you can select it and delete it in Edit PDF.", unwmIntro: "Found in this document — tick what to remove:", unwmMarked: "Watermark", unwmAnnot: "Watermark (as a comment)", unwmText: "Slanted / see-through text", unwmImage: "See-through / slanted picture", unwmShape: "See-through / slanted drawing", unwmPages: "pages {p}", unwmPreview: "Preview (page {n}) without what is ticked", unwmGo: "Remove", unwmDone: "Watermark removed from {n} page(s).", unwmUnsafe: "Nothing was removed: page {pages} would not have come out exactly the same apart from the watermark. The document has not changed.",
   batesPrefix: "Prefix", batesStart: "Start at", batesDigits: "Digits", batesPos: "Position",
   // convert
   imagesScan: "Straighten and clean up as scans", scanInsert: "Insert",
@@ -58,7 +59,7 @@ addStrings({
   catEdit: "Επεξεργασία & οργάνωση", catConvert: "Μετατροπή", catForms: "Φόρμες & υπογραφές", catSecurity: "Ασφάλεια", catComments: "Σχόλια & αναθεώρηση",
   launchFree: "Τα εργαλεία Pro είναι δωρεάν κατά την περίοδο κυκλοφορίας.",
   organize: "Οργάνωση σελίδων", combine: "Συνδυασμός αρχείων…", split: "Διαχωρισμός εγγράφου…", extract: "Εξαγωγή σελίδων…", insertPages: "Εισαγωγή σελίδων από αρχείο…",
-  crop: "Περικοπή σελίδων…", headerFooter: "Κεφαλίδα, υποσέλιδο & αρίθμηση…", watermark: "Υδατογράφημα…", bates: "Αρίθμηση Bates…",
+  crop: "Περικοπή σελίδων…", headerFooter: "Κεφαλίδα, υποσέλιδο & αρίθμηση…", watermark: "Υδατογράφημα…", removeWatermark: "Αφαίρεση υδατογραφήματος…", bates: "Αρίθμηση Bates…",
   orgRotL: "Περιστροφή αριστερά", orgRotR: "Περιστροφή δεξιά", orgDelete: "Διαγραφή", orgBlank: "Κενή σελίδα", orgInsert: "Εισαγωγή από αρχείο", orgExtract: "Εξαγωγή",
   orgSplit: "Διαχωρισμός", orgCopy: "Αντιγραφή", orgCut: "Αποκοπή", orgPaste: "Επικόλληση", orgPickFirst: "Επίλεξε πρώτα σελίδες.", orgCopied: "Σελίδες που αντιγράφηκαν: {n}. Επίλεξε πού θα μπουν και κάνε επικόλληση (Ctrl+V)· μπορούν να μπουν και σε άλλο έγγραφο.", orgCutDone: "Σελίδες σε αποκοπή: {n}. Επίλεξε πού θα μπουν και κάνε επικόλληση (Ctrl+V).", orgPasted: "Σελίδες που επικολλήθηκαν: {n}.", orgClipEmpty: "Κάνε πρώτα αντιγραφή ή αποκοπή σελίδων.", orgApply: "Εφαρμογή αλλαγών", orgHint: "Κλικ για επιλογή (Ctrl/Shift για πολλές) · σύρε στο κενό ανάμεσα στις σελίδες για να επιλέξεις πολλές · σύρε μια σελίδα για αλλαγή σειράς · Ctrl+C / Ctrl+X / Ctrl+V: αντιγραφή, αποκοπή και επικόλληση σελίδων", orgSelected: "{n} επιλεγμένες",
   orgEmpty: "Το έγγραφο πρέπει να έχει τουλάχιστον μία σελίδα.", combined: "Συνδυασμένο έγγραφο", combineOrder: "Όρισε τη σειρά: σύρε ένα αρχείο ή χρησιμοποίησε τα βελάκια. Το αρχείο 1 μπαίνει πρώτο.", combineAdd: "Προσθήκη αρχείων…", combineCurrent: "ανοιχτό έγγραφο", combineGo: "Συνδυασμός", moveUp: "Μετακίνηση πάνω", moveDown: "Μετακίνηση κάτω", combinePages: "{n} σελίδες", splitEvery: "Διαχωρισμός ανά", splitPages: "σελίδες", splitDone: "Αποθηκεύτηκαν {n} αρχεία.",
@@ -68,6 +69,7 @@ addStrings({
   hfLeft: "Αριστερά", hfCenter: "Κέντρο", hfRight: "Δεξιά", hfHeader: "Κεφαλίδα", hfFooter: "Υποσέλιδο", hfTokens: "Μπορείς να γράψεις {page}, {pages}, {date}, {file}, {bates}.",
   fontSize: "Μέγεθος", color: "Χρώμα", margin: "Περιθώριο",
   wmText: "Κείμενο", wmOpacity: "Διαφάνεια", wmAngle: "Γωνία", wmDefault: "ΕΜΠΙΣΤΕΥΤΙΚΟ",
+  unwmLooking: "Αναζήτηση υδατογραφημάτων…", unwmNone: "Δεν βρέθηκε υδατογράφημα σε αυτό το έγγραφο. Αν κάτι μοιάζει ακόμα με υδατογράφημα, μπορείς να το επιλέξεις και να το διαγράψεις στην Επεξεργασία PDF.", unwmIntro: "Βρέθηκαν σε αυτό το έγγραφο — τσέκαρε τι θα αφαιρεθεί:", unwmMarked: "Υδατογράφημα", unwmAnnot: "Υδατογράφημα (ως σχόλιο)", unwmText: "Λοξό / διάφανο κείμενο", unwmImage: "Διάφανη / λοξή εικόνα", unwmShape: "Διάφανο / λοξό σχέδιο", unwmPages: "σελ. {p}", unwmPreview: "Προεπισκόπηση (σελίδα {n}) χωρίς ό,τι είναι τσεκαρισμένο", unwmGo: "Αφαίρεση", unwmDone: "Το υδατογράφημα αφαιρέθηκε από {n} σελίδα(ες).", unwmUnsafe: "Δεν αφαιρέθηκε τίποτα: η σελίδα {pages} δεν θα έβγαινε ίδια (εκτός από το υδατογράφημα). Το έγγραφο δεν άλλαξε.",
   batesPrefix: "Πρόθεμα", batesStart: "Έναρξη από", batesDigits: "Ψηφία", batesPos: "Θέση",
   imagesScan: "Ίσιωμα και καθάρισμα σαν σάρωση", scanInsert: "Εισαγωγή",
   scan: "Σάρωση από φωτογραφίες…", scanTitle: "Σάρωση εγγράφου", scanCreate: "Δημιουργία PDF", scanAdjust: "Σύρε τις γωνίες πάνω στις γωνίες της σελίδας",

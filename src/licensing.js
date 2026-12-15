@@ -14,7 +14,7 @@ const LAUNCH_FREE = true;
 
 const PRO_FEATURES = [
   // Edit & organize
-  "organize", "combine", "split", "extract", "insertPages", "crop", "headerFooter", "watermark", "bates",
+  "organize", "combine", "split", "extract", "insertPages", "crop", "headerFooter", "watermark", "removeWatermark", "bates",
   // Convert
   "imagesToPdf", "scan", "exportImages", "exportText", "exportWord", "compress",
   // Forms & signatures
