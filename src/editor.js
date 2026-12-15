@@ -444,7 +444,9 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
     if (!items.length) return;
     const keep = selected;
     snapshot();
-    for (const it of items) P.FPDFPageObj_Transform(it.obj, ...m);
+    // the clipping area goes with it: many PDFs clip every word to where it stood, and a word moved
+    // out of its clipping area would no longer show
+    for (const it of items) { P.FPDFPageObj_Transform(it.obj, ...m); P.FPDFPageObj_TransformClipPath(it.obj, ...m); }
     changed(i);
     selected = keep; // the objects keep their indexes
     decorate(i);
@@ -564,19 +566,32 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
         const o = P.FPDFFormObj_GetObject(form, k);
         if (o) kids.push({ o, type: P.FPDFPageObj_GetType(o), b: readFloats(4, (p) => P.FPDFPageObj_GetBounds(o, p, p + 4, p + 8, p + 12)) });
       }
-      // (the form's own placement, applied to what is inside it, gives page positions)
-      const at = (x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-      const used = new Set(), pieces = [];
-      for (const w of clip.want) {
-        let best = null, d = Infinity;
-        for (const kd of kids) {
-          if (used.has(kd) || kd.type !== w.type || !kd.b) continue;
-          const [l, b] = at(kd.b[0], kd.b[1]), [r, t] = at(kd.b[2], kd.b[3]);
-          const dd = Math.abs(l - w.b[0]) + Math.abs(b - w.b[1]) + Math.abs(r - w.b[2]) + Math.abs(t - w.b[3]);
-          if (dd < d) { d = dd; best = kd; }
+      // (the form's own placement, applied to what is inside it, gives page positions; a page whose visible
+      // area does not start at 0,0 is copied shifted by that corner)
+      const sp = P.FPDF_LoadPage(src, clip.page);
+      const corner = sp ? (readFloats(4, (q) => P.FPDFPage_GetCropBox(sp, q, q + 4, q + 8, q + 12)) || readFloats(4, (q) => P.FPDFPage_GetMediaBox(sp, q, q + 4, q + 8, q + 12)) || [0, 0]) : [0, 0];
+      if (sp) P.FPDF_ClosePage(sp);
+      const match = (sx, sy) => {
+        const at = (x, y) => [m[0] * x + m[2] * y + m[4] + sx, m[1] * x + m[3] * y + m[5] + sy];
+        const used = new Set();
+        for (const w of clip.want) {
+          let best = null, d = Infinity;
+          for (const kd of kids) {
+            if (used.has(kd) || kd.type !== w.type || !kd.b) continue;
+            const [l, b] = at(kd.b[0], kd.b[1]), [r, t] = at(kd.b[2], kd.b[3]);
+            const dd = Math.abs(l - w.b[0]) + Math.abs(b - w.b[1]) + Math.abs(r - w.b[2]) + Math.abs(t - w.b[3]);
+            if (dd < d) { d = dd; best = kd; }
+          }
+          if (best && d < 4) used.add(best);
         }
-        if (best && d < 4) used.add(best);
+        return used;
+      };
+      let shift = [0, 0], used = match(0, 0);
+      if (used.size < clip.want.length && (corner[0] || corner[1])) {
+        const other = match(corner[0], corner[1]);
+        if (other.size > used.size) { used = other; shift = [corner[0], corner[1]]; }
       }
+      const pieces = [];
       for (const kd of kids) {
         if (!P.FPDFFormObj_RemoveObject(form, kd.o)) continue;
         if (used.has(kd)) pieces.push(kd.o); else P.FPDFPageObj_Destroy(kd.o);
@@ -586,7 +601,10 @@ export function createEditor({ viewer, eventBus, t, toast, icon, onApply, onCanc
       const identity = Math.abs(m[0] - 1) + Math.abs(m[1]) + Math.abs(m[2]) + Math.abs(m[3] - 1) + Math.abs(m[4]) + Math.abs(m[5]) < 1e-6;
       snapshot();
       const page = getPage(target).page;
-      for (const o of pieces) if (!identity) { P.FPDFPageObj_Transform(o, ...m); P.FPDFPageObj_TransformClipPath(o, ...m); }
+      for (const o of pieces) {
+        if (!identity) { P.FPDFPageObj_Transform(o, ...m); P.FPDFPageObj_TransformClipPath(o, ...m); }
+        if (shift[0] || shift[1]) { P.FPDFPageObj_Transform(o, 1, 0, 0, 1, shift[0], shift[1]); P.FPDFPageObj_TransformClipPath(o, 1, 0, 0, 1, shift[0], shift[1]); }
+      }
       // where it goes: its top-left corner at the pointer; otherwise where it was (a little lower and to the
       // right when pasted again on its own page, so it does not hide the original)
       const bs = pieces.map((o) => readFloats(4, (p) => P.FPDFPageObj_GetBounds(o, p, p + 4, p + 8, p + 12))).filter(Boolean);
