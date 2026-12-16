@@ -377,14 +377,15 @@ body.presenting .pdfViewer .page { box-shadow: none; }
 /* printing */
 #printContainer { display: none; }
 @media print {
-  /* a small even margin keeps everything inside what printers can print; each page is centred on the
-     paper both ways and shrunk to fit, whatever the paper size; a wide page on upright paper is printed
-     turned, so it fills the sheet */
-  @page { margin: 6mm; }
+  /* each page is centred on the whole sheet of paper, both ways, and shrunk to fit with an even 10 mm
+     border all round — wider than the edge any printer cannot reach, so nothing is cut. The paper itself
+     has no margin, so the centre is the centre of the paper (not of what the printer says it can print,
+     which is often uneven); a wide page on upright paper is printed turned, so it fills the sheet */
+  @page { margin: 0; }
   html, body { height: auto; overflow: visible; background: #fff; display: block; margin: 0; padding: 0; }
   body > *:not(#printContainer) { display: none !important; }
   #printContainer { display: block; }
-  .print-sheet { width: 100%; height: 100vh; display: flex; align-items: center; justify-content: center; overflow: hidden; break-after: page; page-break-after: always; break-inside: avoid; }
+  .print-sheet { width: 100%; height: 100vh; box-sizing: border-box; padding: 10mm; display: flex; align-items: center; justify-content: center; overflow: hidden; break-after: page; page-break-after: always; break-inside: avoid; }
   .print-sheet:last-child { break-after: auto; page-break-after: auto; }
   .print-sheet img { display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; }
   .print-sheet .turned { display: none; }
